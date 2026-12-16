@@ -2618,6 +2618,17 @@ window.POKER_EQTAB={"kzje9kw:back_vs3btn":"miNYP6ymKD82biU/vSsmP3jIHj+Pjx4/f4gZP
     sp.actions.forEach(function (a) { var v = eqFreq(sp, cls, a); if (v != null && v > bv) { bv = v; best = a; } });
     return best == null ? null : { action: best, freq: bv };
   }
+  /* ---- 選択肢の並び順は全画面で1つに固定する（v11.4）。
+     ルール: フォールドは常に右端。ほかは「賭け金の小さい順」（コール→オープン/レイズ→3ベット→オールイン）。
+     データ（eq.actions）の並びは場面ごとに違う（非対称の場面は fold が先頭）ので、表示のたびにここで並べ直す。
+     頻度は actions.indexOf で引くので、並べ替えても数値は動かない。 ---- */
+  var ACT_RANK = { call: 1, open: 2, raise: 2, '3bet': 3, push: 4, allin: 4, fold: 9 };
+  function orderActs(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var ra = ACT_RANK[a] == null ? 5 : ACT_RANK[a], rb = ACT_RANK[b] == null ? 5 : ACT_RANK[b];
+      return ra - rb;
+    });
+  }
   function eqReady() { return eqAll().spots.length > 0; }
 
   /* ---- スタック違い（v2）の場面。1場面＝1つの判断ノードで、席ごとにスタックが違う。
@@ -2966,7 +2977,7 @@ window.POKER_EQTAB={"kzje9kw:back_vs3btn":"miNYP6ymKD82biU/vSsmP3jIHj+Pjx4/f4gZP
     return m[d.spot] || '';
   }
   function drillOptions(d) {
-    if (drillIsEq(d)) return d.eq.actions.slice();
+    if (drillIsEq(d)) return orderActs(d.eq.actions);
     return (d && d.judged && d.judged.options) ? d.judged.options : (st.mode === 'push' ? ['push', 'fold'] : ['call', 'raise', 'fold']);
   }
   function isCorrectChoice(d, k) {
@@ -3228,8 +3239,9 @@ window.POKER_EQTAB={"kzje9kw:back_vs3btn":"miNYP6ymKD82biU/vSsmP3jIHj+Pjx4/f4gZP
   function isRaiseSpot(spot) { return spot === 'bb_raise_btn' || spot === 'bb_raise_sb'; }
   function eqFreqRows(d) {
     if (!d.eq) return '';
-    var out = '', acc = 0, n = d.eq.actions.length;
-    d.eq.actions.forEach(function (a, i) {
+    var acts = orderActs(d.eq.actions);
+    var out = '', acc = 0, n = acts.length;
+    acts.forEach(function (a, i) {
       var f = eqFreq(d.eq, d.cls, a);
       if (f == null) return;
       // 小数1桁で出す（30%・5%の境目を丸めでまたがないように）。2択の最後は補数で合計100%。
@@ -3354,7 +3366,7 @@ window.POKER_EQTAB={"kzje9kw:back_vs3btn":"miNYP6ymKD82biU/vSsmP3jIHj+Pjx4/f4gZP
       '<div class="row wrap"><span class="k">前提<small>' + eqPremiseText() + '</small></span><span class="v"></span></div>' +
       '<div class="row"><span class="k">exploitability（最善応答との差）</span><span class="v">' + fmtExpl(eqExpl(d.eq)) + 'bb</span></div>' +
       '<div class="row wrap"><span class="k">この値の意味<small>このアプリに入れている勝率表（1ペア2500回の試行）の上で測った値です。真のゲームに対しては1e-2bb程度まで大きくなり得るので、「均衡そのもの」ではなく「近似均衡」と読んでください。</small></span><span class="v"></span></div>' +
-      '<div class="row"><span class="k">この場面の選択肢</span><span class="v">' + d.eq.actions.map(function (k) { return eqActName(d, k); }).join('／') + '</span></div>' +
+      '<div class="row"><span class="k">この場面の選択肢</span><span class="v">' + orderActs(d.eq.actions).map(function (k) { return eqActName(d, k); }).join('／') + '</span></div>' +
       '<div class="row wrap"><span class="k">判定の基準（頻度）<small>○30%以上＝正解／△5〜30%＝混合（正解に数える）／×5%未満＝不正解</small></span><span class="v"></span></div>' +
       '<div class="row wrap"><span class="k">既知の限界<small>' + limit + '</small></span><span class="v"></span></div>' +
       '<div class="row wrap"><span class="k">頻度の意味<small>同じ手で同じ場面を何度も打ったときの平均的な打ち方。○は30%以上、△は5〜30%（どちらもあり）、×は5%未満。</small></span><span class="v"></span></div>' +
